@@ -27,7 +27,29 @@ To install it, drag `build/SysPulse.app` into `/Applications`. The app is a
 universal binary (Apple silicon and Intel). Use `./build-app.sh --native` for a
 faster build for this Mac only.
 
-## Use it on other Macs
+## Install on any Mac from Terminal
+
+Paste this into Terminal on the Mac (macOS 14 Sonoma or later, Apple silicon or Intel):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/avinashchavan1/SysPulse/main/install.sh | bash
+```
+
+It downloads the source, builds SysPulse on that Mac, copies it to
+`/Applications` (or `~/Applications` if you can't write there) and opens it.
+Because the app is built locally, macOS doesn't show the "Apple could not
+verify" warning. Run the same command again to update.
+
+The first time, the Mac may not have Apple's free Command Line Tools. The
+script then opens their installer; when it finishes, run the command again.
+
+To uninstall (removes the app, its settings and its history):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/avinashchavan1/SysPulse/main/install.sh | SYSPULSE_UNINSTALL=1 bash
+```
+
+## Use it on other Macs without building
 
 Build a disk image once:
 
