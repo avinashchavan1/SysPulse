@@ -1,0 +1,126 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(MetricsStore.self) private var store
+
+    @AppStorage(Prefs.refreshInterval) private var refreshInterval = 1.0
+    @AppStorage(Prefs.appearance) private var appearance = AppearanceMode.system.rawValue
+    @AppStorage(Prefs.compactMode) private var compact = false
+    @AppStorage(Prefs.menuBarEnabled) private var menuBarEnabled = true
+    @AppStorage(Prefs.menuBarShowCPU) private var showCPU = true
+    @AppStorage(Prefs.menuBarShowRAM) private var showRAM = true
+    @AppStorage(Prefs.menuBarShowNetwork) private var showNetwork = false
+
+    @AppStorage(Prefs.alertCPUEnabled) private var cpuAlert = true
+    @AppStorage(Prefs.alertCPUThreshold) private var cpuThreshold = 90.0
+    @AppStorage(Prefs.alertCPUDuration) private var cpuDuration = 30.0
+    @AppStorage(Prefs.alertPressureEnabled) private var pressureAlert = true
+    @AppStorage(Prefs.alertDiskEnabled) private var diskAlert = true
+    @AppStorage(Prefs.alertDiskThreshold) private var diskThreshold = 10.0
+
+    @AppStorage(Prefs.historyEnabled) private var historyEnabled = true
+
+    var body: some View {
+        TabView {
+            general.tabItem { Label("General", systemImage: "gearshape") }
+            alerts.tabItem { Label("Alerts", systemImage: "bell.badge") }
+            history.tabItem { Label("History", systemImage: "clock") }
+        }
+        .frame(width: 520, height: 420)
+    }
+
+    private var general: some View {
+        Form {
+            Section("Updates") {
+                Picker("Refresh every", selection: $refreshInterval) {
+                    Text("1 second").tag(1.0)
+                    Text("2 seconds").tag(2.0)
+                    Text("5 seconds").tag(5.0)
+                }
+                .onChange(of: refreshInterval) { store.scheduleTimer() }
+            }
+            Section("Appearance") {
+                Picker("Theme", selection: $appearance) {
+                    ForEach(AppearanceMode.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: appearance) { AppearanceMode.current.apply() }
+                Toggle("Compact view", isOn: $compact)
+            }
+            Section("Menu Bar") {
+                Toggle("Show SysPulse in the menu bar", isOn: $menuBarEnabled)
+                Toggle("Show CPU %", isOn: $showCPU).disabled(!menuBarEnabled)
+                Toggle("Show RAM %", isOn: $showRAM).disabled(!menuBarEnabled)
+                Toggle("Show download speed", isOn: $showNetwork).disabled(!menuBarEnabled)
+                Text("While the menu bar item is on, SysPulse keeps running after you close its window.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var alerts: some View {
+        Form {
+            Section("CPU") {
+                Toggle("Alert when CPU stays high", isOn: $cpuAlert)
+                LabeledContent("Above \(Int(cpuThreshold))%") {
+                    Slider(value: $cpuThreshold, in: 50...100, step: 5).frame(width: 220)
+                }
+                .disabled(!cpuAlert)
+                Stepper("For \(Int(cpuDuration)) seconds", value: $cpuDuration, in: 10...600, step: 10)
+                    .disabled(!cpuAlert)
+            }
+            Section("Memory & Disk") {
+                Toggle("Alert when memory pressure is critical", isOn: $pressureAlert)
+                Toggle("Alert when a drive is almost full", isOn: $diskAlert)
+                Stepper("Less than \(Int(diskThreshold))% free", value: $diskThreshold, in: 5...30, step: 5)
+                    .disabled(!diskAlert)
+            }
+            Section {
+                HStack {
+                    Button("Send Test Alert") { store.sendTestAlert() }
+                    Spacer()
+                    if !Notifier.isAvailable {
+                        Text("Build the .app to get macOS notifications. In-app banners still work.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if !store.recentAlerts.isEmpty {
+                    ForEach(store.recentAlerts.prefix(5)) { event in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(event.title).font(.callout.weight(.medium))
+                            Text("\(Fmt.time(event.date)) · \(event.message)").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: {
+                Text("Recent alerts")
+            } footer: {
+                Text("Each alert repeats at most once every 5 minutes.").font(.caption)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var history: some View {
+        Form {
+            Section("History") {
+                Toggle("Record the last 24 hours", isOn: $historyEnabled)
+                LabeledContent("Stored", value: storedDescription)
+                HStack {
+                    Button("Export History as CSV…") { store.exportHistory() }
+                    Button("Clear History", role: .destructive) { store.clearHistory() }
+                }
+                Text("Saved in ~/Library/Application Support/SysPulse/history.json, one point every 10 seconds.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var storedDescription: String {
+        guard let first = store.history.first, let last = store.history.last else { return "Nothing yet" }
+        let minutes = Int(last.date.timeIntervalSince(first.date) / 60)
+        return "\(store.history.count) points · \(Fmt.duration(minutes: minutes))"
+    }
+}

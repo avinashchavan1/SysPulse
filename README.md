@@ -1,0 +1,73 @@
+# SysPulse
+
+A native macOS system monitor (SwiftUI, macOS 14 Sonoma or later). It shows what is
+using your CPU, memory, disk and network, what hardware you have, and how much
+of it is free.
+
+## Build and run
+
+You need a Mac with **Xcode 15 or later** (or the Swift 5.9+ command-line tools).
+
+**Option A – Xcode (best for development)**
+
+1. Open `Package.swift` in Xcode (double-click it, or `open Package.swift`).
+2. Pick the **SysPulse** scheme and **My Mac**, then press **⌘R**.
+
+**Option B – build a real `.app`**
+
+```bash
+./build-app.sh
+```
+
+```bash
+open build/SysPulse.app
+```
+
+To install it, drag `build/SysPulse.app` into `/Applications`.
+
+macOS notifications only work in the built `.app`. When run from Xcode or with
+`swift run`, alerts show up as banners inside the window.
+
+## Features
+
+| Tab | What you get |
+|---|---|
+| **Overview** | Mac model, chip, cores (Performance + Efficiency), RAM, macOS, uptime · live CPU and memory with pressure · disk, network, battery and thermal at a glance · process table (sort by any column, search, Top 10 CPU, Top 10 Memory, My Processes) · Quit / Force Quit with confirmation · Reveal in Finder · Copy PID |
+| **CPU** | Stacked User/System chart (1/5/10 min) · usage bar per core, labelled E/P · top 5 processes over time |
+| **Memory** | Donut: App / Wired / Compressed / Cached / Free · memory pressure and swap charts · top 10 processes by memory |
+| **Disk** | Every drive with free/used space and a low-space badge · live read/write speed · which processes are reading and writing |
+| **Network** | Live download and upload · totals since launch · per-interface stats · which apps are using the network |
+| **Battery & Thermal** | Charge, charging state, time remaining, health %, cycle count, capacity, temperature, voltage, power draw · 24 h charge chart · thermal (throttling) state |
+| **History** | Last 24 h of CPU, memory, network and disk (kept between launches). Hover any moment to see which processes were busiest |
+
+Also included:
+
+- **Menu bar monitor:** live CPU %, RAM % and download speed in the menu bar, with a dropdown that lists the top 5 processes and quit buttons.
+- **Alerts:** a notification when CPU stays above X% for Y seconds, when memory pressure turns critical, or when a drive is almost full. Each alert repeats at most once every 5 minutes.
+- **CSV export:** processes and history (File menu, ⌘E and ⇧⌘E, or the toolbar).
+- **Settings (⌘,):** refresh rate (1, 2 or 5 s), Light / Dark / System theme, compact view, what the menu bar shows, alert thresholds, and history on/off or clear.
+- Hover tooltips on every time chart. The colors are chosen to stay distinguishable for color-blind users, and every status shows an icon and a label, not just a color.
+
+## How it gets the data
+
+Everything comes from macOS's own interfaces, with no helper tools to install:
+
+- CPU: `host_processor_info` (per core)
+- Memory: `host_statistics64`, plus the `vm.swapusage` and `kern.memorystatus_*` sysctls
+- Hardware: `sysctl` (`hw.*`, `machdep.cpu.brand_string`) and `system_profiler`
+- Processes: `/bin/ps` for every process, plus `proc_pid_rusage` and `proc_pidinfo` for exact CPU, memory footprint, threads and disk I/O
+- Disk: IOKit `IOBlockStorageDriver` statistics and volume resource values
+- Network: interface counters from `getifaddrs`, and per-app usage from Apple's `/usr/bin/nettop`
+- Battery: `IOPowerSources` and the `AppleSmartBattery` registry entry
+- History: `~/Library/Application Support/SysPulse/history.json`
+
+## Known limits
+
+- **Processes owned by other users (root, `_windowserver`, …)** show estimates from
+  `ps` (marked 🔒), because macOS only lets a regular app read exact counters for
+  your own processes. Quitting them needs `sudo kill <pid>` in Terminal; the app
+  tells you this when it happens.
+- **CPU temperature** isn't readable by regular apps, so the app shows macOS's
+  thermal state (Normal, Fair, Serious or Critical) instead.
+- The app is **not sandboxed**: it runs `ps`/`nettop` and can quit processes, so it
+  isn't meant for the Mac App Store. It's ad-hoc signed for local use.
