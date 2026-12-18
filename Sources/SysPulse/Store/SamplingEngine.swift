@@ -8,10 +8,10 @@ final class SamplingEngine {
     private let disk = DiskMonitor()
     private let network = NetworkMonitor()
 
-    func snapshot(includeVolumes: Bool, includeBattery: Bool) -> Snapshot {
+    func snapshot(includeVolumes: Bool, includeBattery: Bool, includeProcesses: Bool = true) -> Snapshot {
         let cpuSample = cpu.sample()
         let memorySample = memory.sample()
-        let rows = processes.sample()
+        let rows = includeProcesses ? processes.sample() : nil
         let io = disk.ioRates()
         let net = network.sample()
         return Snapshot(

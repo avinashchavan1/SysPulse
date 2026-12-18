@@ -17,7 +17,7 @@ struct SystemInfo {
 
     var coreDescription: String {
         if performanceCores > 0 && efficiencyCores > 0 {
-            return "\(physicalCores) cores (\(performanceCores) Performance + \(efficiencyCores) Efficiency)"
+            return "\(physicalCores) cores (\(performanceCores)P + \(efficiencyCores)E)"
         }
         return "\(physicalCores) cores"
     }
@@ -150,6 +150,8 @@ struct BatteryInfo {
     var designCapacity: Int?
     var fullChargeCapacity: Int?
     var temperature: Double?
+    /// Watts the whole Mac is drawing from the adapter (Apple silicon telemetry).
+    var systemPowerIn: Double?
     var voltage: Double?
     var amperage: Double?
     var condition: String?
@@ -223,7 +225,8 @@ struct Snapshot {
     var date: Date
     var cpu: CPUSample
     var memory: MemorySample
-    var processes: [ProcessRow]
+    /// nil when processes were not sampled this tick (window hidden).
+    var processes: [ProcessRow]?
     var diskRead: Double
     var diskWrite: Double
     var volumes: [VolumeInfo]?

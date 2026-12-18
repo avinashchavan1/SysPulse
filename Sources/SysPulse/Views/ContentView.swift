@@ -33,11 +33,15 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Environment(MetricsStore.self) private var store
     @AppStorage(Prefs.compactMode) private var compact = false
-    @State private var selection: SidebarItem? = .overview
+    @AppStorage("selectedTab") private var savedTab: SidebarItem = .overview
+
+    private var selection: Binding<SidebarItem?> {
+        Binding(get: { savedTab }, set: { if let item = $0 { savedTab = item } })
+    }
 
     var body: some View {
         NavigationSplitView {
-            List(SidebarItem.allCases, selection: $selection) { item in
+            List(SidebarItem.allCases, selection: selection) { item in
                 Label(item.title, systemImage: item.icon).tag(item)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
@@ -64,13 +68,14 @@ struct ContentView: View {
                 .help("Compact view")
             }
         }
+        .background(WindowVisibilityReporter { store.setMainWindowVisible($0) })
         .overlay(alignment: .top) { banner }
         .animation(.easeInOut(duration: 0.25), value: store.bannerAlert?.id)
     }
 
     @ViewBuilder
     private var detail: some View {
-        switch selection ?? .overview {
+        switch savedTab {
         case .overview: OverviewView()
         case .cpu: CPUView()
         case .memory: MemoryView()

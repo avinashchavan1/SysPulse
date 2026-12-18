@@ -1,13 +1,50 @@
 # SysPulse: handoff notes
 
-Status as of 2026-12-18. Hand this to the next Claude session along with the repo.
+Hand this to the next Claude session along with the repo.
 
 ## Where things stand
 
-- **The code is written; it has never been compiled.** The first session ran on Linux, with no
-  Xcode or Swift toolchain. Every `.swift` file passes a syntax parse (tree-sitter-swift), but
-  nothing has been type-checked or run.
-- **Next step:** build it on a Mac, fix any compile errors, run it, and check every tab.
+Status as of 2026-12-19: **builds, runs and has been checked on a real Mac** (MacBook Pro M1 Pro,
+macOS 27.2, Xcode with Swift 6.4, tools-version 5.9 / Swift 5 mode). Universal binary
+(arm64 + x86_64, minimum macOS 14.0); the Intel slice was run under Rosetta.
+
+Fixed in the first Mac session:
+- Compile error: a local named `internal` in `MemoryMonitor` (reserved word).
+- Launch crash: `Table` cells (NSTableView-backed) don't inherit `@Environment(MetricsStore.self)`
+  on current macOS. `ProcessIcon` now reads `MetricsStore.shared`. Don't add `@Environment`
+  reads inside Table cells.
+- Overview content taller than the window (top and bottom clipped): the cards row uses
+  `.fixedSize(vertical:)`, and SwiftUI measures the window's minimum size at minimum width, where
+  card text wraps per character. Cards now have min widths. Keep a min width on anything that
+  is `fixedSize` vertically outside a ScrollView.
+- CPU use: SwiftUI keeps a closed window's view graph alive, and re-diffing ~870 Table rows each
+  second cost ~17% CPU with no window open. `MetricsStore` now publishes heavy data (process
+  rows, process series, live chart buffer) only while the main window or the menu bar panel is
+  on screen (`WindowVisibilityReporter`, occlusion based), without row animations, and samples
+  processes every 5 s while hidden. Measured: ~3–4% hidden, ~10% with Overview visible.
+- Reopening: clicking the Dock icon after closing the window now reopens it
+  (`applicationShouldHandleReopen` + an `openWindow` action captured by the menu bar label).
+- History never reached disk when the app was killed (saves were every 5 min, and SIGTERM skips
+  `willTerminate`). Now saves every minute and SIGTERM goes through `NSApp.terminate`.
+- Battery: newer macOS moved `DesignCapacity`/`AppleRawMaxCapacity` into `BatteryData` and
+  dropped `Temperature`. Parser reads both places; health uses `NominalChargeCapacity` (matches
+  System Settings). Added "Mac power use" from `PowerTelemetryData.SystemPowerIn`.
+- Network per-app names: `nettop` truncates them; names now come from the app list or `ps`.
+- Smaller fixes: "Zero KB" → "0 KB"; chart x-axis labels no longer clipped at the edges;
+  Quit/Force Quit buttons no longer truncate; shorter core text ("10 cores (8P + 2E)");
+  last selected tab is remembered (`selectedTab` default).
+
+Added in that session (user requests):
+- Menu bar strip with SF Symbol icons and live values (CPU, memory, up/down, disk R/W, battery,
+  thermal warning only when hot), rendered to a template image (`MenuBarImageCache`) because
+  `MenuBarExtra` labels only show one image and one text. Settings has a Menu Bar tab.
+- App icon (`scripts/make-icon.swift` → `Resources/AppIcon.icns`).
+- `./build-app.sh --dmg` makes `build/SysPulse.dmg` for other Macs; `DEVELOPER_ID` and
+  `NOTARY_PROFILE` env vars sign and notarize when an Apple Developer account is available.
+
+Not verified by hand (the test machine's menu bar manager hid the status item, and the window
+sat on another Space, so clicks weren't possible): the menu bar dropdown panel, the Quit / Force
+Quit confirmation dialogs, Send Test Alert, and the CSV save panel. Their code was reviewed.
 
 ## What was asked for (agreed scope = v1 + v2, all at once)
 
@@ -115,7 +152,6 @@ Sources/SysPulse/
 
 ## Ideas for later (not started)
 
-- App icon (there is none yet)
-- Universal binary (`--arch arm64 --arch x86_64`) and notarization, for sharing the app with others
+- Notarization needs the owner's Developer ID (script support is in place, untested)
 - A privileged helper so the app can read exact numbers for root processes and quit them
 - Launch at login (`SMAppService.mainApp`)

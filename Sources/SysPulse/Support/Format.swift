@@ -2,18 +2,36 @@ import Foundation
 
 enum Fmt {
     /// Memory sizes (binary units, like Activity Monitor).
+    private static func formatter(_ style: ByteCountFormatter.CountStyle) -> ByteCountFormatter {
+        let f = ByteCountFormatter()
+        f.countStyle = style
+        f.allowsNonnumericFormatting = false // "0 KB", not "Zero KB"
+        return f
+    }
+    private static let memoryFormatter = formatter(.memory)
+    private static let fileFormatter = formatter(.file)
+
     static func bytes(_ value: UInt64) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(clamping: value), countStyle: .memory)
+        memoryFormatter.string(fromByteCount: Int64(clamping: value))
     }
 
     /// Disk sizes (decimal units, like Finder).
     static func diskBytes(_ value: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: max(0, value), countStyle: .file)
+        fileFormatter.string(fromByteCount: max(0, value))
     }
 
     static func rate(_ bytesPerSecond: Double) -> String {
         guard bytesPerSecond.isFinite, bytesPerSecond >= 1 else { return "0 KB/s" }
-        return ByteCountFormatter.string(fromByteCount: Int64(bytesPerSecond), countStyle: .file) + "/s"
+        return fileFormatter.string(fromByteCount: Int64(bytesPerSecond)) + "/s"
+    }
+
+    /// Short, fixed-ish width rate for the menu bar: "0K", "840K", "1.2M", "35M".
+    static func shortRate(_ bytesPerSecond: Double) -> String {
+        let v = bytesPerSecond.isFinite ? max(0, bytesPerSecond) : 0
+        let kb = v / 1000, mb = kb / 1000, gb = mb / 1000
+        if gb >= 1 { return String(format: gb < 10 ? "%.1fG" : "%.0fG", gb) }
+        if mb >= 1 { return String(format: mb < 10 ? "%.1fM" : "%.0fM", mb) }
+        return String(format: "%.0fK", kb)
     }
 
     static func percent(_ value: Double, digits: Int = 0) -> String {

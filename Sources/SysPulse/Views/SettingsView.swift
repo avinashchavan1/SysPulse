@@ -9,7 +9,10 @@ struct SettingsView: View {
     @AppStorage(Prefs.menuBarEnabled) private var menuBarEnabled = true
     @AppStorage(Prefs.menuBarShowCPU) private var showCPU = true
     @AppStorage(Prefs.menuBarShowRAM) private var showRAM = true
-    @AppStorage(Prefs.menuBarShowNetwork) private var showNetwork = false
+    @AppStorage(Prefs.menuBarShowNetwork) private var showNetwork = true
+    @AppStorage(Prefs.menuBarShowDisk) private var showDisk = false
+    @AppStorage(Prefs.menuBarShowBattery) private var showBattery = false
+    @AppStorage(Prefs.menuBarShowThermal) private var showThermal = true
 
     @AppStorage(Prefs.alertCPUEnabled) private var cpuAlert = true
     @AppStorage(Prefs.alertCPUThreshold) private var cpuThreshold = 90.0
@@ -23,6 +26,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             general.tabItem { Label("General", systemImage: "gearshape") }
+            menuBar.tabItem { Label("Menu Bar", systemImage: "menubar.rectangle") }
             alerts.tabItem { Label("Alerts", systemImage: "bell.badge") }
             history.tabItem { Label("History", systemImage: "clock") }
         }
@@ -47,14 +51,28 @@ struct SettingsView: View {
                 .onChange(of: appearance) { AppearanceMode.current.apply() }
                 Toggle("Compact view", isOn: $compact)
             }
-            Section("Menu Bar") {
+        }
+        .formStyle(.grouped)
+    }
+
+    private var menuBar: some View {
+        Form {
+            Section {
                 Toggle("Show SysPulse in the menu bar", isOn: $menuBarEnabled)
-                Toggle("Show CPU %", isOn: $showCPU).disabled(!menuBarEnabled)
-                Toggle("Show RAM %", isOn: $showRAM).disabled(!menuBarEnabled)
-                Toggle("Show download speed", isOn: $showNetwork).disabled(!menuBarEnabled)
+            } footer: {
                 Text("While the menu bar item is on, SysPulse keeps running after you close its window.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Show in the menu bar") {
+                Toggle(isOn: $showCPU) { Label("CPU usage", systemImage: "cpu") }
+                Toggle(isOn: $showRAM) { Label("Memory used", systemImage: "memorychip") }
+                Toggle(isOn: $showNetwork) { Label("Upload / download speed", systemImage: "network") }
+                Toggle(isOn: $showDisk) { Label("Disk read / write speed", systemImage: "internaldrive") }
+                Toggle(isOn: $showBattery) { Label("Battery level", systemImage: "battery.75percent") }
+                    .disabled(!store.battery.hasBattery)
+                Toggle(isOn: $showThermal) { Label("Thermal warning (only when your Mac is hot)", systemImage: "thermometer.high") }
+            }
+            .disabled(!menuBarEnabled)
         }
         .formStyle(.grouped)
     }

@@ -37,16 +37,31 @@ enum BatteryMonitor {
         guard service != 0 else { return info }
         defer { IOObjectRelease(service) }
 
-        func number(_ key: String) -> NSNumber? {
+        func property(_ key: String) -> Any? {
             IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?
-                .takeRetainedValue() as? NSNumber
+                .takeRetainedValue()
+        }
+        // Newer macOS moves capacity keys into the "BatteryData" dictionary.
+        let batteryData = property("BatteryData") as? [String: Any] ?? [:]
+        func number(_ key: String) -> NSNumber? {
+            (property(key) as? NSNumber) ?? (batteryData[key] as? NSNumber)
         }
 
         info.cycleCount = number("CycleCount")?.intValue
         info.designCapacity = number("DesignCapacity")?.intValue
+        // NominalChargeCapacity is what System Settings calls "Maximum Capacity".
         // Apple silicon reports MaxCapacity as a percentage; the raw mAh value is separate.
-        info.fullChargeCapacity = number("AppleRawMaxCapacity")?.intValue ?? number("MaxCapacity")?.intValue
-        if let t = number("Temperature") { info.temperature = t.doubleValue / 100 }
+        // Never fall back to a percentage when the design capacity is in mAh.
+        if let raw = number("NominalChargeCapacity") ?? number("AppleRawMaxCapacity") ?? number("FullChargeCapacity") {
+            info.fullChargeCapacity = raw.intValue
+        } else if let max = number("MaxCapacity")?.intValue, max > 100 {
+            info.fullChargeCapacity = max
+        }
+        if let t = number("Temperature") ?? number("VirtualTemperature") { info.temperature = t.doubleValue / 100 }
+        if let telemetry = property("PowerTelemetryData") as? [String: Any],
+           let milliwatts = telemetry["SystemPowerIn"] as? NSNumber, milliwatts.doubleValue > 0 {
+            info.systemPowerIn = milliwatts.doubleValue / 1000
+        }
         if let v = number("Voltage") { info.voltage = v.doubleValue / 1000 }
         if let a = number("InstantAmperage") ?? number("Amperage") {
             info.amperage = Double(a.int64Value) / 1000

@@ -7,15 +7,16 @@ struct OverviewView: View {
         VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 MacInfoCard()
-                CPUSummaryCard()
-                MemorySummaryCard()
-                QuickStatsCard()
+                CPUSummaryCard().frame(minWidth: 220)
+                MemorySummaryCard().frame(minWidth: 240)
+                QuickStatsCard().frame(minWidth: 220)
             }
             .fixedSize(horizontal: false, vertical: true)
 
             ProcessTableView()
         }
         .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle("Overview")
     }
 }

@@ -24,9 +24,9 @@ final class MemoryMonitor {
         }
 
         if kr == KERN_SUCCESS {
-            let internal = UInt64(stats.internal_page_count)
+            let internalPages = UInt64(stats.internal_page_count)
             let purgeable = UInt64(stats.purgeable_count)
-            m.app = (internal > purgeable ? internal - purgeable : 0) * pageSize
+            m.app = (internalPages > purgeable ? internalPages - purgeable : 0) * pageSize
             m.wired = UInt64(stats.wire_count) * pageSize
             m.compressed = UInt64(stats.compressor_page_count) * pageSize
             m.cached = (UInt64(stats.external_page_count) + purgeable) * pageSize

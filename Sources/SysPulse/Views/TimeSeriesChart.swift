@@ -68,6 +68,27 @@ struct TimeSeriesChart: View {
         return lo...hi
     }
 
+    /// ~5 round tick times, keeping labels away from the plot's edges where
+    /// Swift Charts clips them ("1", "…").
+    private var xTicks: [Date] {
+        let d = domain
+        let span = d.upperBound.timeIntervalSince(d.lowerBound)
+        guard span > 0 else { return [] }
+        let steps: [TimeInterval] = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200]
+        let step = steps.first { span / $0 <= 5 } ?? 86400
+        let margin = span * 0.07
+        var t = (d.lowerBound.timeIntervalSinceReferenceDate / step).rounded(.up) * step
+        var ticks: [Date] = []
+        while t <= d.upperBound.timeIntervalSinceReferenceDate {
+            let date = Date(timeIntervalSinceReferenceDate: t)
+            if date.timeIntervalSince(d.lowerBound) >= margin, d.upperBound.timeIntervalSince(date) >= margin {
+                ticks.append(date)
+            }
+            t += step
+        }
+        return ticks
+    }
+
     var body: some View {
         Chart {
             ForEach(series) { s in
@@ -112,7 +133,7 @@ struct TimeSeriesChart: View {
         .chartYScale(domain: 0...top)
         .chartXSelection(value: $selected)
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+            AxisMarks(values: xTicks) { _ in
                 AxisGridLine().foregroundStyle(Palette.grid)
                 AxisValueLabel(format: timeFormat)
             }

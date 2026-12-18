@@ -14,6 +14,7 @@ struct SysPulseApp: App {
                 .frame(minWidth: 1180, minHeight: 720)
         }
         .defaultSize(width: 1280, height: 820)
+        .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .importExport) {
@@ -38,6 +39,19 @@ struct SysPulseApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    /// Set by a SwiftUI view that can see `openWindow`; AppKit has no other
+    /// way to reopen a SwiftUI `Window` scene once it is closed.
+    static var openMainWindow: (() -> Void)?
+    private var sigtermSource: DispatchSourceSignal?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            AppDelegate.openMainWindow?()
+            NSApp.activate()
+        }
+        return true
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.registerDefaults()
         // Needed when started with `swift run` (no .app bundle).
@@ -48,6 +62,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             Notifier.requestAuthorization()
         }
         MetricsStore.shared.start()
+        // `kill`/`pkill` send SIGTERM, which skips willTerminate; route it
+        // through a normal quit so history is saved.
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { NSApp.terminate(nil) }
+        source.resume()
+        sigtermSource = source
         NSApp.activate()
     }
 

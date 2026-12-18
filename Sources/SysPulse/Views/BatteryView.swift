@@ -56,6 +56,9 @@ struct BatteryView: View {
                     if let volts = b.voltage {
                         InfoRow(label: "Voltage", value: String(format: "%.2f V", volts))
                     }
+                    if let input = b.systemPowerIn, b.isPluggedIn {
+                        InfoRow(label: "Mac power use", value: String(format: "%.1f W from the adapter", input))
+                    }
                     if let watts = b.watts, watts > 0.05 {
                         InfoRow(label: b.isCharging ? "Charging power" : "Power draw", value: String(format: "%.1f W", watts))
                     }
