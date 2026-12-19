@@ -60,8 +60,10 @@ quit_running_copy() {
 [ "$(uname -s)" = "Darwin" ] || fail "SysPulse runs on macOS only."
 
 if [ "${SYSPULSE_UNINSTALL:-}" = "1" ]; then
-    for dir in "${SYSPULSE_DIR:-}" /Applications "$HOME/Applications"; do
-        if [ -n "$dir" ] && [ -d "$dir/SysPulse.app" ]; then
+    # With SYSPULSE_DIR set, touch only that folder.
+    if [ -n "${SYSPULSE_DIR:-}" ]; then dirs=("$SYSPULSE_DIR"); else dirs=(/Applications "$HOME/Applications"); fi
+    for dir in "${dirs[@]}"; do
+        if [ -d "$dir/SysPulse.app" ]; then
             quit_running_copy "$dir"
             rm -rf "$dir/SysPulse.app"
             say "Removed $dir/SysPulse.app"
