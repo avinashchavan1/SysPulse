@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -35,6 +36,7 @@ struct SettingsView: View {
 
     private var general: some View {
         Form {
+            LaunchAtLoginSection()
             Section("Updates") {
                 Picker("Refresh every", selection: $refreshInterval) {
                     Text("1 second").tag(1.0)
@@ -140,5 +142,49 @@ struct SettingsView: View {
         guard let first = store.history.first, let last = store.history.last else { return "Nothing yet" }
         let minutes = Int(last.date.timeIntervalSince(first.date) / 60)
         return "\(store.history.count) points · \(Fmt.duration(minutes: minutes))"
+    }
+}
+
+/// Reads SMAppService.mainApp.status directly instead of mirroring it in UserDefaults,
+/// because the user can also change login items in System Settings.
+private struct LaunchAtLoginSection: View {
+    @State private var status = SMAppService.mainApp.status
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Section("Startup") {
+            Toggle("Open SysPulse at login", isOn: Binding(
+                get: { status == .enabled || status == .requiresApproval },
+                set: { setEnabled($0) }
+            ))
+            if status == .requiresApproval {
+                HStack {
+                    Text("Allow SysPulse in System Settings to finish turning this on.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
+                }
+            }
+            if let errorMessage {
+                Text(errorMessage).font(.caption).foregroundStyle(.red)
+            }
+            Text("Works for the app installed in Applications. Turning this on from a build folder registers that copy.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { status = SMAppService.mainApp.status }
+    }
+
+    private func setEnabled(_ enabled: Bool) {
+        errorMessage = nil
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        status = SMAppService.mainApp.status
     }
 }
