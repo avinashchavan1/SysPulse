@@ -43,6 +43,11 @@ verify" warning. Run the same command again to update.
 The first time, the Mac may not have Apple's free Command Line Tools. The
 script then opens their installer; when it finishes, run the command again.
 
+To build from a folder you already have (offline, or to try local changes)
+instead of downloading, run `SYSPULSE_SOURCE=/path/to/SysPulse ./install.sh`.
+If SysPulse is running from the folder being installed to, it is quit first;
+copies running from anywhere else are left alone.
+
 To uninstall (removes the app, its settings and its history):
 
 ```bash
