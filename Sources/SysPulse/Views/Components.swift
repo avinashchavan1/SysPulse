@@ -148,7 +148,7 @@ struct InfoRow: View {
     var body: some View {
         GridRow {
             Text(label).foregroundStyle(.secondary).gridColumnAlignment(.leading)
-            Text(value).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+            Text(value).textSelection(.enabled).lineLimit(1).truncationMode(.middle).help(value)
         }
         .font(.callout)
     }
@@ -201,7 +201,9 @@ struct Sparkline: View {
 }
 
 struct ProcessIcon: View {
-    @Environment(MetricsStore.self) private var store
+    // Not @Environment: Table cells (NSTableView-backed) don't inherit the
+    // Observable environment on recent macOS, which crashed at launch.
+    private var store: MetricsStore { MetricsStore.shared }
     var pid: Int32
 
     var body: some View {

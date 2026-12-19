@@ -57,13 +57,14 @@ struct ProcessTableView: View {
                 .fixedSize()
                 TextField("Search name, PID or user", text: $search)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 200)
+                    .frame(minWidth: 120, idealWidth: 200, maxWidth: 220)
                 Button {
                     if let row = selectedRow { quit(row, force: false) }
                 } label: {
                     Label("Quit", systemImage: "xmark.circle")
                 }
                 .disabled(selectedRow == nil)
+                .fixedSize()
                 .help("Quit the selected process")
                 Button {
                     if let row = selectedRow { quit(row, force: true) }
@@ -71,9 +72,11 @@ struct ProcessTableView: View {
                     Label("Force Quit", systemImage: "xmark.octagon")
                 }
                 .disabled(selectedRow == nil)
+                .fixedSize()
                 .help("Force quit the selected process")
             }
             table
+                .frame(minHeight: 160, idealHeight: 400, maxHeight: .infinity)
             Text("🔒 Processes owned by other users (such as root) show estimates; macOS only lets SysPulse read exact numbers for your own processes.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)

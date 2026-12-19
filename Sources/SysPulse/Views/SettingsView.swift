@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -9,7 +10,10 @@ struct SettingsView: View {
     @AppStorage(Prefs.menuBarEnabled) private var menuBarEnabled = true
     @AppStorage(Prefs.menuBarShowCPU) private var showCPU = true
     @AppStorage(Prefs.menuBarShowRAM) private var showRAM = true
-    @AppStorage(Prefs.menuBarShowNetwork) private var showNetwork = false
+    @AppStorage(Prefs.menuBarShowNetwork) private var showNetwork = true
+    @AppStorage(Prefs.menuBarShowDisk) private var showDisk = false
+    @AppStorage(Prefs.menuBarShowBattery) private var showBattery = false
+    @AppStorage(Prefs.menuBarShowThermal) private var showThermal = true
 
     @AppStorage(Prefs.alertCPUEnabled) private var cpuAlert = true
     @AppStorage(Prefs.alertCPUThreshold) private var cpuThreshold = 90.0
@@ -23,6 +27,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             general.tabItem { Label("General", systemImage: "gearshape") }
+            menuBar.tabItem { Label("Menu Bar", systemImage: "menubar.rectangle") }
             alerts.tabItem { Label("Alerts", systemImage: "bell.badge") }
             history.tabItem { Label("History", systemImage: "clock") }
         }
@@ -31,6 +36,7 @@ struct SettingsView: View {
 
     private var general: some View {
         Form {
+            LaunchAtLoginSection()
             Section("Updates") {
                 Picker("Refresh every", selection: $refreshInterval) {
                     Text("1 second").tag(1.0)
@@ -47,14 +53,28 @@ struct SettingsView: View {
                 .onChange(of: appearance) { AppearanceMode.current.apply() }
                 Toggle("Compact view", isOn: $compact)
             }
-            Section("Menu Bar") {
+        }
+        .formStyle(.grouped)
+    }
+
+    private var menuBar: some View {
+        Form {
+            Section {
                 Toggle("Show SysPulse in the menu bar", isOn: $menuBarEnabled)
-                Toggle("Show CPU %", isOn: $showCPU).disabled(!menuBarEnabled)
-                Toggle("Show RAM %", isOn: $showRAM).disabled(!menuBarEnabled)
-                Toggle("Show download speed", isOn: $showNetwork).disabled(!menuBarEnabled)
+            } footer: {
                 Text("While the menu bar item is on, SysPulse keeps running after you close its window.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Show in the menu bar") {
+                Toggle(isOn: $showCPU) { Label("CPU usage", systemImage: "cpu") }
+                Toggle(isOn: $showRAM) { Label("Memory used", systemImage: "memorychip") }
+                Toggle(isOn: $showNetwork) { Label("Upload / download speed", systemImage: "network") }
+                Toggle(isOn: $showDisk) { Label("Disk read / write speed", systemImage: "internaldrive") }
+                Toggle(isOn: $showBattery) { Label("Battery level", systemImage: "battery.75percent") }
+                    .disabled(!store.battery.hasBattery)
+                Toggle(isOn: $showThermal) { Label("Thermal warning (only when your Mac is hot)", systemImage: "thermometer.high") }
+            }
+            .disabled(!menuBarEnabled)
         }
         .formStyle(.grouped)
     }
@@ -122,5 +142,49 @@ struct SettingsView: View {
         guard let first = store.history.first, let last = store.history.last else { return "Nothing yet" }
         let minutes = Int(last.date.timeIntervalSince(first.date) / 60)
         return "\(store.history.count) points · \(Fmt.duration(minutes: minutes))"
+    }
+}
+
+/// Reads SMAppService.mainApp.status directly instead of mirroring it in UserDefaults,
+/// because the user can also change login items in System Settings.
+private struct LaunchAtLoginSection: View {
+    @State private var status = SMAppService.mainApp.status
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Section("Startup") {
+            Toggle("Open SysPulse at login", isOn: Binding(
+                get: { status == .enabled || status == .requiresApproval },
+                set: { setEnabled($0) }
+            ))
+            if status == .requiresApproval {
+                HStack {
+                    Text("Allow SysPulse in System Settings to finish turning this on.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
+                }
+            }
+            if let errorMessage {
+                Text(errorMessage).font(.caption).foregroundStyle(.red)
+            }
+            Text("Works for the app installed in Applications. Turning this on from a build folder registers that copy.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { status = SMAppService.mainApp.status }
+    }
+
+    private func setEnabled(_ enabled: Bool) {
+        errorMessage = nil
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        status = SMAppService.mainApp.status
     }
 }

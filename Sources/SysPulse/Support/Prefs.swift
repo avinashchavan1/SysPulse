@@ -8,6 +8,9 @@ enum Prefs {
     static let menuBarShowCPU = "menuBarShowCPU"
     static let menuBarShowRAM = "menuBarShowRAM"
     static let menuBarShowNetwork = "menuBarShowNetwork"
+    static let menuBarShowDisk = "menuBarShowDisk"
+    static let menuBarShowBattery = "menuBarShowBattery"
+    static let menuBarShowThermal = "menuBarShowThermal"
     static let alertCPUEnabled = "alertCPUEnabled"
     static let alertCPUThreshold = "alertCPUThreshold"
     static let alertCPUDuration = "alertCPUDuration"
@@ -24,7 +27,10 @@ enum Prefs {
             menuBarEnabled: true,
             menuBarShowCPU: true,
             menuBarShowRAM: true,
-            menuBarShowNetwork: false,
+            menuBarShowNetwork: true,
+            menuBarShowDisk: false,
+            menuBarShowBattery: false,
+            menuBarShowThermal: true,
             alertCPUEnabled: true,
             alertCPUThreshold: 90.0,
             alertCPUDuration: 30.0,

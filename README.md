@@ -23,7 +23,72 @@ You need a Mac with **Xcode 15 or later** (or the Swift 5.9+ command-line tools)
 open build/SysPulse.app
 ```
 
-To install it, drag `build/SysPulse.app` into `/Applications`.
+To install it, drag `build/SysPulse.app` into `/Applications`. The app is a
+universal binary (Apple silicon and Intel). Use `./build-app.sh --native` for a
+faster build for this Mac only.
+
+## Install on any Mac from Terminal
+
+Paste this into Terminal on the Mac (macOS 14 Sonoma or later, Apple silicon or Intel):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/avinashchavan1/SysPulse/main/install.sh | bash
+```
+
+It downloads the source, builds SysPulse on that Mac, copies it to
+`/Applications` (or `~/Applications` if you can't write there) and opens it.
+Because the app is built locally, macOS doesn't show the "Apple could not
+verify" warning. Run the same command again to update.
+
+The first time, the Mac may not have Apple's free Command Line Tools. The
+script then opens their installer; when it finishes, run the command again.
+
+To build from a folder you already have (offline, or to try local changes)
+instead of downloading, run `SYSPULSE_SOURCE=/path/to/SysPulse ./install.sh`.
+If SysPulse is running from the folder being installed to, it is quit first;
+copies running from anywhere else are left alone.
+
+To uninstall (removes the app, its settings and its history):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/avinashchavan1/SysPulse/main/install.sh | SYSPULSE_UNINSTALL=1 bash
+```
+
+## Use it on other Macs without building
+
+Build a disk image once:
+
+```bash
+./build-app.sh --dmg
+```
+
+Copy `build/SysPulse.dmg` to the other Mac (AirDrop, USB, shared folder), open it
+and drag **SysPulse** onto **Applications**. It runs on any Mac with
+**macOS 14 Sonoma or later**, Apple silicon or Intel.
+
+**First launch on another Mac.** The app is ad-hoc signed (no paid Apple
+Developer certificate), so macOS blocks the first open with "Apple could not
+verify SysPulse…". To allow it, either:
+
+- open **System Settings → Privacy & Security**, scroll down and click
+  **Open Anyway** next to the SysPulse message, or
+- run this once in Terminal on that Mac:
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/SysPulse.app
+  ```
+
+After that it opens normally. macOS then asks once whether SysPulse may send
+notifications (used for alerts).
+
+**No warning at all** needs a Developer ID certificate (Apple Developer Program)
+and notarization. The build script supports both:
+
+```bash
+DEVELOPER_ID="Developer ID Application: Your Name (TEAMID)" NOTARY_PROFILE=syspulse ./build-app.sh --dmg
+```
+
+(Create the notary profile once with `xcrun notarytool store-credentials syspulse`.)
 
 macOS notifications only work in the built `.app`. When run from Xcode or with
 `swift run`, alerts show up as banners inside the window.
@@ -42,7 +107,7 @@ macOS notifications only work in the built `.app`. When run from Xcode or with
 
 Also included:
 
-- **Menu bar monitor:** live CPU %, RAM % and download speed in the menu bar, with a dropdown that lists the top 5 processes and quit buttons.
+- **Menu bar monitor:** icons with live values at the top of the screen: CPU %, memory %, upload/download, disk read/write, battery and a thermal warning that only appears when the Mac is hot. Choose which ones in Settings → Menu Bar. Click it for a panel with the top 5 processes and quit buttons. On a Mac with a notch, or with a menu bar manager (Bartender, Ice, Hidden Bar), make sure the item isn't hidden: ⌘-drag it to the right.
 - **Alerts:** a notification when CPU stays above X% for Y seconds, when memory pressure turns critical, or when a drive is almost full. Each alert repeats at most once every 5 minutes.
 - **CSV export:** processes and history (File menu, ⌘E and ⇧⌘E, or the toolbar).
 - **Settings (⌘,):** refresh rate (1, 2 or 5 s), Light / Dark / System theme, compact view, what the menu bar shows, alert thresholds, and history on/off or clear.
@@ -67,7 +132,14 @@ Everything comes from macOS's own interfaces, with no helper tools to install:
   `ps` (marked 🔒), because macOS only lets a regular app read exact counters for
   your own processes. Quitting them needs `sudo kill <pid>` in Terminal; the app
   tells you this when it happens.
-- **CPU temperature** isn't readable by regular apps, so the app shows macOS's
-  thermal state (Normal, Fair, Serious or Critical) instead.
+- **CPU and battery temperature** aren't readable by regular apps on current
+  macOS, so the app shows macOS's thermal state (Normal, Fair, Serious or
+  Critical) instead. Battery health uses the same capacity value as System
+  Settings → Battery → Maximum Capacity.
+- **Updates pause when nothing is on screen.** With the window closed, minimized
+  or covered and the menu bar panel shut, SysPulse checks processes every 5 s
+  (enough for alerts and history) instead of every second, and stops redrawing.
+  It uses about 3–4% of one core in the background and about 10% with the
+  Overview tab visible.
 - The app is **not sandboxed**: it runs `ps`/`nettop` and can quit processes, so it
-  isn't meant for the Mac App Store. It's ad-hoc signed for local use.
+  isn't meant for the Mac App Store.

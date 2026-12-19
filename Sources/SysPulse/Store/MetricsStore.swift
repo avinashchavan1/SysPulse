@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftUI
 
 /// Single source of truth for the UI. Sampling happens on a background
 /// queue; results are applied on the main thread.
@@ -46,6 +47,7 @@ final class MetricsStore {
     @ObservationIgnored private var sampling = false
     @ObservationIgnored private var nextVolumeRefresh = Date.distantPast
     @ObservationIgnored private var nextBatteryRefresh = Date.distantPast
+    @ObservationIgnored private var nextHiddenProcessRefresh = Date.distantPast
     @ObservationIgnored private var accumulator = HistoryAccumulator()
     @ObservationIgnored private var lastHistorySave = Date()
     @ObservationIgnored private var appNames: [Int32: String] = [:]
@@ -54,6 +56,17 @@ final class MetricsStore {
     @ObservationIgnored private var slotOwners: [Int32?] = Array(repeating: nil, count: 5)
     @ObservationIgnored private var netRequests = 0
     @ObservationIgnored private var netLoopRunning = false
+
+    // Heavy view-only data is published only while a window or the menu bar
+    // panel is on screen. SwiftUI keeps closed windows' view graphs alive, so
+    // publishing 800+ process rows every second with nothing visible burned
+    // ~15% CPU re-diffing an invisible Table.
+    @ObservationIgnored private(set) var latestRows: [ProcessRow] = []
+    @ObservationIgnored private var liveBuffer: [LivePoint] = []
+    @ObservationIgnored private var latestSeries: [ProcessSeries] = []
+    @ObservationIgnored private var windowVisible = false
+    @ObservationIgnored private var menuPanelVisible = false
+    private var uiActive: Bool { windowVisible || menuPanelVisible }
 
     // MARK: Lifecycle
 
@@ -102,10 +115,14 @@ final class MetricsStore {
         let includeBattery = now >= nextBatteryRefresh
         if includeVolumes { nextVolumeRefresh = now.addingTimeInterval(10) }
         if includeBattery { nextBatteryRefresh = now.addingTimeInterval(15) }
+        // With nothing on screen, the process list only feeds alerts and
+        // history, so a 5 s cadence is plenty and saves a `ps` run per second.
+        let includeProcesses = uiActive || now >= nextHiddenProcessRefresh
+        if includeProcesses { nextHiddenProcessRefresh = now.addingTimeInterval(5) }
 
         let engine = self.engine
         samplerQueue.async {
-            let snapshot = engine.snapshot(includeVolumes: includeVolumes, includeBattery: includeBattery)
+            let snapshot = engine.snapshot(includeVolumes: includeVolumes, includeBattery: includeBattery, includeProcesses: includeProcesses)
             DispatchQueue.main.async {
                 self.apply(snapshot)
                 self.sampling = false
@@ -116,19 +133,19 @@ final class MetricsStore {
     // MARK: Applying samples
 
     private func apply(_ s: Snapshot) {
-        refreshAppInfo()
-
-        var rows = s.processes
-        for i in rows.indices {
+        let sampledProcesses = s.processes != nil
+        var rows = s.processes ?? latestRows
+        if sampledProcesses { refreshAppInfo() }
+        for i in rows.indices where sampledProcesses {
             if let name = appNames[rows[i].id] {
                 rows[i].name = name
                 rows[i].isApp = true
             }
         }
 
+        latestRows = rows
         cpu = s.cpu
         memory = s.memory
-        processes = rows
         diskReadRate = s.diskRead
         diskWriteRate = s.diskWrite
         network = s.network
@@ -136,7 +153,7 @@ final class MetricsStore {
         if let b = s.battery { battery = b }
         lastUpdated = s.date
 
-        live.append(LivePoint(
+        liveBuffer.append(LivePoint(
             date: s.date,
             cpuUser: s.cpu.user,
             cpuSystem: s.cpu.system,
@@ -148,13 +165,44 @@ final class MetricsStore {
             diskRead: s.diskRead,
             diskWrite: s.diskWrite
         ))
-        if live.count > Self.liveCapacity {
-            live.removeFirst(live.count - Self.liveCapacity)
+        if liveBuffer.count > Self.liveCapacity {
+            liveBuffer.removeFirst(liveBuffer.count - Self.liveCapacity)
         }
 
-        updateProcessSeries(rows, date: s.date)
+        if sampledProcesses { updateProcessSeries(rows, date: s.date) }
+        if uiActive { publishViewData() }
         recordHistory(s, rows: rows)
         raiseAlerts(rows: rows)
+    }
+
+    /// Pushes the buffered heavy data to the observed properties, without
+    /// row animations (animating 800 row moves each second looks jittery).
+    private func publishViewData() {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
+            processes = latestRows
+            processSeries = latestSeries
+            live = liveBuffer
+        }
+    }
+
+    func setMainWindowVisible(_ visible: Bool) {
+        guard visible != windowVisible else { return }
+        windowVisible = visible
+        if visible {
+            publishViewData()
+            if netRequests > 0 && !netLoopRunning {
+                netLoopRunning = true
+                netLoop()
+            }
+        }
+    }
+
+    func setMenuPanelVisible(_ visible: Bool) {
+        guard visible != menuPanelVisible else { return }
+        menuPanelVisible = visible
+        if visible { publishViewData() }
     }
 
     private func refreshAppInfo() {
@@ -168,7 +216,8 @@ final class MetricsStore {
             if let icon = appIcons[pid] ?? app.icon { icons[pid] = icon }
         }
         appNames = names
-        appIcons = icons
+        // Reassigning invalidates every icon cell; only do it when apps changed.
+        if Set(icons.keys) != Set(appIcons.keys) { appIcons = icons }
     }
 
     /// Keeps a 10-minute CPU trail per process and exposes the current top 5.
@@ -198,7 +247,7 @@ final class MetricsStore {
         for row in top where !slotOwners.contains(row.id) {
             if let free = slotOwners.firstIndex(where: { $0 == nil }) { slotOwners[free] = row.id }
         }
-        processSeries = top.compactMap { row in
+        latestSeries = top.compactMap { row in
             guard let slot = slotOwners.firstIndex(of: row.id) else { return nil }
             return ProcessSeries(id: row.id, name: row.name, slot: slot, points: cpuTrails[row.id] ?? [])
         }
@@ -223,7 +272,7 @@ final class MetricsStore {
         }
         accumulator = HistoryAccumulator(start: s.date)
 
-        if s.date.timeIntervalSince(lastHistorySave) > 300 {
+        if s.date.timeIntervalSince(lastHistorySave) > 60 {
             lastHistorySave = s.date
             saveHistory()
         }
@@ -248,7 +297,7 @@ final class MetricsStore {
 
     func beginNetworkProcessSampling() {
         netRequests += 1
-        if !netLoopRunning {
+        if !netLoopRunning && windowVisible {
             netLoopRunning = true
             netLoop()
         }
@@ -259,7 +308,7 @@ final class MetricsStore {
     }
 
     private func netLoop() {
-        guard netRequests > 0 else {
+        guard netRequests > 0, windowVisible else {
             netLoopRunning = false
             return
         }
@@ -267,8 +316,10 @@ final class MetricsStore {
             let rows = NetTop.sample()
             DispatchQueue.main.async {
                 if var rows {
+                    // nettop truncates names; prefer the app name, then ps's full name.
+                    let fullNames = Dictionary(self.latestRows.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
                     for i in rows.indices {
-                        if let name = self.appNames[rows[i].id] { rows[i].name = name }
+                        if let name = self.appNames[rows[i].id] ?? fullNames[rows[i].id] { rows[i].name = name }
                     }
                     self.netProcesses = rows
                     self.netProcessesAvailable = true
@@ -320,7 +371,7 @@ final class MetricsStore {
     }
 
     func exportProcesses() {
-        CSVExporter.save(CSVExporter.processes(processes), suggestedName: "SysPulse Processes \(CSVExporter.timestamp()).csv")
+        CSVExporter.save(CSVExporter.processes(latestRows), suggestedName: "SysPulse Processes \(CSVExporter.timestamp()).csv")
     }
 
     func exportHistory() {
